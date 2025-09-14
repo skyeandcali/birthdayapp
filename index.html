@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Skye & Cali — Hub</title>
+  <meta name="theme-color" content="#6d5bd0">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <style>
+    :root{ --ink:#111827; --muted:#6b7280; --bg:#fafafa; --card:#fff; --border:#e5e7eb; --accent:#6d5bd0; }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+    header{position:sticky;top:0;background:#fff;box-shadow:0 6px 18px rgba(0,0,0,.08);padding:12px 14px;z-index:5}
+    h1{margin:0;font-size:clamp(1rem,2.5vw,1.1rem)}
+    .bar{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--border);background:#fff;position:sticky;top:56px;z-index:4}
+    .tab{flex:1;padding:10px 12px;border:1px solid var(--border);background:#fff;border-radius:12px;text-align:center;cursor:pointer}
+    .tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+    .wrap{max-width:1100px;margin:0 auto}
+    .frame{width:100%;height:calc(100vh - 130px);border:0;border-top:1px solid var(--border);background:#fff}
+    .tip{padding:10px 14px;color:var(--muted);font-size:.95rem}
+    @media (max-width: 760px){
+      .frame{height:calc(100vh - 150px)}
+    }
+  </style>
+</head>
+<body>
+  <header class="wrap"><h1>🎂 Skye & Cali — Hub</h1></header>
+  <div class="wrap">
+    <div class="bar">
+      <button class="tab active" data-path="/Invite/">Invite</button>
+      <button class="tab" data-path="/Generator/">Generator</button>
+      <button class="tab" data-path="/Dashboard/">Dashboard</button>
+    </div>
+    <div class="tip">This single app opens your three pages inside one window. Add to Home Screen for a one-tap experience.</div>
+    <iframe id="frame" class="frame" title="App" src="/Invite/"></iframe>
+  </div>
+
+  <script>
+    // Switch iframe src when tabs are tapped
+    const frame = document.getElementById("frame");
+    function activate(btn){
+      document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
+      btn.classList.add("active");
+      const path = btn.dataset.path;
+      frame.src = path;
+      history.replaceState({}, "", "#" + path.replace(/\//g,""));
+    }
+    document.querySelectorAll(".tab").forEach(btn=>{
+      btn.addEventListener("click", ()=>activate(btn));
+    });
+    // Support deep link via hash, e.g. #Invite or #Generator or #Dashboard
+    (function(){
+      const map = { "Invite":"/Invite/", "Generator":"/Generator/", "Dashboard":"/Dashboard/" };
+      const key = (location.hash||"").replace(/^#/, "");
+      if(map[key]){
+        const btn = [...document.querySelectorAll(".tab")].find(b=>b.dataset.path===map[key]);
+        if(btn) activate(btn);
+      }
+    })();
+
+    // Register SW
+    if("serviceWorker" in navigator){
+      navigator.serviceWorker.register("./sw.js").catch(console.error);
+    }
+
+    // Lightweight RSVP notification directly from Firestore (optional; keeps alerts even if Dashboard tab isn't selected)
+    (async function(){
+      try{
+        const firebaseConfig = {
+          apiKey: "AIzaSyDtC4RvoYxotfxDyp32gjeFediehdaWrLs",
+          authDomain: "cali-s-birthday.firebaseapp.com",
+          projectId: "cali-s-birthday",
+          storageBucket: "cali-s-birthday.firebasestorage.app",
+          messagingSenderId: "68111770262",
+          appId: "1:68111770262:web:bda1b19bf7daffd59bd8b7",
+          measurementId: "G-4S02N4P70L"
+        };
+        const [{ initializeApp }, { getFirestore, collection, query, orderBy, onSnapshot }] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js")
+        ]);
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        if ("Notification" in window && Notification.permission === "default"){
+          setTimeout(()=>Notification.requestPermission().catch(()=>{}), 800);
+        }
+        const q = query(collection(db, "rsvps"), orderBy("ts","desc"));
+        onSnapshot(q, (snap)=>{
+          try{
+            snap.docChanges().forEach(ch=>{
+              if(ch.type==="added"){
+                const d = ch.doc.data() || {};
+                const name = (d.to||"").trim() || "(guest)";
+                const choice = String(d.choice||"").toUpperCase();
+                if(Notification.permission==="granted"){
+                  new Notification(`RSVP from ${name}`, { body: choice || "New response", icon: "icons/icon-192.png" });
+                }
+              }
+            });
+          }catch(e){}
+        });
+      }catch(e){}
+    })();
+  </script>
+</body>
+</html>
